@@ -5,7 +5,7 @@ const HEVY_OAUTH_CONFIG = {
   clientId: 'REPLACE_WITH_CLIENT_ID',           // from Hevy Developer Portal (16 Dec 2026)
   redirectUri: location.origin + location.pathname,
   authUrl: 'https://hevy.com/oauth/authorize',
-  tokenProxyUrl: 'REPLACE_WITH_WORKER_URL/token', // Cloudflare Worker endpoint
+  tokenProxyUrl: 'https://hevy-lens-auth.loyangeka.workers.dev/token',
   scope: ''                                       // scopes per Developer Portal
 };
 const HevyAuth = {
