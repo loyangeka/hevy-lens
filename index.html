@@ -308,7 +308,8 @@ document.getElementById('disconnectBtn').onclick=()=>{HevyAuth.disconnect();loca
       for(const w of j.workouts||[])all.push({date:new Date(w.start_time),title:w.title,
         exercises:(w.exercises||[]).map(e=>({title:e.title,sets:(e.sets||[]).map(s=>({weight:s.weight_kg||0,reps:s.reps||0,rpe:s.rpe,type:s.type}))}))});
       page++;}
-    if(all.length){DATA=all;status(`Loaded ${all.length} workouts via Hevy OAuth.`);render();}}
+    if(all.length){DATA=all;status(`Loaded ${all.length} workouts via Hevy OAuth.`);render();}
+    else status('Connected with Hevy — 0 workouts found on this account yet. Log a workout in Hevy, or explore the demo below.');}
 }catch(e){status('⚠ '+e.message)}})();
 
 
