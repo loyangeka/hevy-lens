@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hevy Lens — See your training clearly</title>
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--line:#243040;--txt:#e8eef5;--mut:#93a4b5;--acc:#4cc38a;--acc2:#f5a524;--bad:#f31260}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{padding:20px;max-width:1180px;margin:auto}h1{margin:0;font-size:30px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin-top:6px}.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+button,input,select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px}
+button{cursor:pointer}button.primary{background:var(--acc);color:#06281a;font-weight:700;border:0}
+main{max-width:1180px;margin:auto;padding:0 20px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi{font-size:28px;font-weight:800}.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+canvas{width:100%;height:260px;display:block}h2{font-size:17px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut)}
+.drop.over{border-color:var(--acc);color:var(--txt)}.note{color:var(--mut);font-size:13px;line-height:1.5}
+.insight{border-left:4px solid var(--acc2);padding:10px 12px;background:#1a222d;border-radius:8px;margin:8px 0;font-size:14px;line-height:1.5}
+@media(max-width:640px){canvas{height:210px}h1{font-size:24px}}
+</style></head><body>
+<header>
+<h1>Hevy <span>Lens</span></h1>
+<div class="sub">Estimated 1RM trends, progressive overload, volume balance and plateau detection — from your Hevy data, 100% in your browser.</div>
+<div class="bar">
+<button class="primary" id="demoBtn">▶ 1-click demo (24 weeks)</button>
+<label><button onclick="document.getElementById('csv').click()">Upload Hevy CSV</button></label>
+<input type="file" id="csv" accept=".csv" hidden>
+<input id="apiKey" type="password" placeholder="Hevy API key (BYOK, stays in your browser)" size="34">
+<button id="apiBtn">Connect API</button>
+<button id="oauthBtn" class="primary">Connect with Hevy</button>
+<button id="disconnectBtn" hidden>Disconnect</button>
+<button id="shareBtn">⬇ Download Share Card (PNG)</button>
+<select id="exercise"></select>
+</div>
+<div class="note" id="status">Demo data loads automatically. Your CSV / API key never leaves this browser.</div>
+</header>
+<main>
+<div class="grid" id="kpis"></div>
+<div class="grid">
+<div class="card"><h2>Estimated 1RM trend (Epley)</h2><canvas id="c1"></canvas><div class="note" id="trendNote"></div></div>
+<div class="card"><h2>Weekly volume load (kg)</h2><canvas id="c2"></canvas><div class="note">Deload weeks show as clear dips — planned fatigue management, not lost progress.</div></div>
+</div>
+<div class="grid">
+<div class="card"><h2>Muscle-group balance (sets, last 4 weeks)</h2><canvas id="c3"></canvas></div>
+<div class="card"><h2>Insights you can act on</h2><div id="insights"></div></div>
+</div>
+<div class="grid">
+<div class="card"><h2>ACWR — readiness &amp; fatigue zones</h2><canvas id="c4"></canvas><div class="note" id="acwrNote"></div></div>
+<div class="card"><h2>Structural balance (last 8 weeks)</h2><div id="balance"></div></div>
+</div>
+<div class="card"><h2>Consistency &amp; intensity — last 24 weeks</h2><div id="heatmap" style="overflow-x:auto"></div><div class="note" id="heatNote">Hover or tap a day for the session summary.</div></div>
+<div class="card"><h2>Personal records & progression</h2><table id="prs"><thead><tr><th>Exercise</th><th>Best est. 1RM</th><th>Heaviest set</th><th>Sessions</th><th>Last trained</th></tr></thead><tbody></tbody></table></div>
+<div class="drop" id="drop" style="margin-top:14px">Drag &amp; drop your Hevy export CSV here</div>
+</main>
+<script src="auth.js"></script>
+<script>
+// ---------- data model: workouts [{date,title,exercises:[{title,sets:[{weight,reps,rpe,type}]}]}]
+const MUSCLE={Bench:'Chest',Incline:'Chest',Fly:'Chest',Row:'Back',Pull:'Back',Lat:'Back',Deadlift:'Back',Squat:'Legs',Leg:'Legs',Lunge:'Legs',Calf:'Legs',Overhead:'Shoulders','Shoulder':'Shoulders',Lateral:'Shoulders',Curl:'Arms',Triceps:'Arms',Pushdown:'Arms'};
+const muscleOf=t=>{for(const k in MUSCLE)if(t.includes(k))return MUSCLE[k];return 'Other'};
+const epley=(w,r)=>r>0?w*(1+r/30):0;
+let DATA=[];
+
+// ---------- demo dataset: 24 weeks Push/Pull/Legs, progression + deloads
+function demoData(){
+  const plan=[['Push',[['Bench Press (Barbell)',60],['Incline Dumbbell Press',24],['Overhead Press (Barbell)',35],['Lateral Raise (Dumbbell)',10],['Triceps Pushdown',25]]],
+              ['Pull',[['Deadlift (Barbell)',110],['Barbell Row',55],['Lat Pulldown',50],['Bicep Curl (Dumbbell)',14]]],
+              ['Legs',[['Squat (Barbell)',80],['Leg Press',140],['Romanian Deadlift',70],['Calf Raise',45]]]];
+  const out=[];const start=new Date();start.setDate(start.getDate()-24*7);
+  let seed=42;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
+  for(let wk=0;wk<24;wk++){
+    const deload=(wk%6===5), factor=deload?0.72:1;
+    plan.forEach(([name,exs],di)=>{
+      if(rnd()<0.06)return; // missed session
+      const date=new Date(start);date.setDate(date.getDate()+wk*7+di*2);
+      out.push({date,title:name,exercises:exs.map(([t,base])=>{
+        const load=Math.round((base*(1+wk*0.011)*factor*(0.98+rnd()*0.04))*2)/2;
+        const sets=[];for(let s=0;s<4;s++)sets.push({weight:load,reps:Math.max(3,Math.round(9-s-rnd()*2)),rpe:Math.min(10,7+s*0.7+rnd()),type:'normal'});
+        return{title:t,sets};
+      })});
+    });
+  }
+  return out;
+}
+
+// ---------- CSV parser (Hevy export)
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);const head=lines[0].split(',').map(h=>h.replace(/"/g,'').trim());
+  const idx=n=>head.indexOf(n);const map=new Map();
+  const split=l=>{const out=[];let cur='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];
+    if(q){if(ch==='"'&&l[i+1]==='"'){cur+='"';i++}else if(ch==='"')q=false;else cur+=ch}
+    else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur=''}else cur+=ch}out.push(cur);return out};
+  for(let i=1;i<lines.length;i++){
+    const c=split(lines[i]);if(c.length<head.length)continue;
+    const key=c[idx('title')]+'|'+c[idx('start_time')];
+    if(!map.has(key))map.set(key,{date:new Date(c[idx('start_time')]),title:c[idx('title')],exercises:[]});
+    const w=map.get(key);const exTitle=c[idx('exercise_title')];
+    let ex=w.exercises.find(e=>e.title===exTitle);if(!ex){ex={title:exTitle,sets:[]};w.exercises.push(ex)}
+    ex.sets.push({weight:parseFloat(c[idx('weight_kg')])||0,reps:parseInt(c[idx('reps')])||0,rpe:parseFloat(c[idx('rpe')])||null,type:c[idx('set_type')]||'normal'});
+  }
+  return [...map.values()].filter(w=>!isNaN(w.date));
+}
+
+// ---------- BYOK API connector (pagination, pageSize cap 10)
+async function fetchAPI(key){
+  const all=[];let page=1,pages=1;
+  while(page<=pages){
+    const r=await fetch(`https://api.hevyapp.com/v1/workouts?page=${page}&pageSize=10`,{headers:{'api-key':key}});
+    if(r.status===401||r.status===403)throw new Error('API key rejected (Hevy Pro required). Check the key and try again.');
+    if(!r.ok)throw new Error('Hevy API error '+r.status);
+    const j=await r.json();pages=j.page_count||1;
+    for(const w of j.workouts||[])all.push({date:new Date(w.start_time),title:w.title,exercises:(w.exercises||[]).map(e=>({title:e.title,sets:(e.sets||[]).map(s=>({weight:s.weight_kg||0,reps:s.reps||0,rpe:s.rpe,type:s.type}))}))});
+    page++;
+  }
+  return all;
+}
+
+// ---------- analytics
+function series(exTitle){
+  const pts=[];
+  for(const w of DATA)for(const e of w.exercises)if(e.title===exTitle){
+    const best=Math.max(...e.sets.filter(s=>s.type!=='warmup').map(s=>epley(s.weight,s.reps)),0);
+    if(best>0)pts.push({date:w.date,v:best});
+  }
+  return pts.sort((a,b)=>a.date-b.date);
+}
+function weeklyVolume(){
+  const m=new Map();
+  for(const w of DATA){const d=new Date(w.date);d.setDate(d.getDate()-d.getDay());const k=d.toISOString().slice(0,10);
+    let vol=0;for(const e of w.exercises)for(const s of e.sets)if(s.type!=='warmup')vol+=s.weight*s.reps;
+    m.set(k,(m.get(k)||0)+vol);}
+  return [...m.entries()].sort().map(([k,v])=>({date:new Date(k),v}));
+}
+function balance(){
+  const cut=Date.now()-28*864e5;const m={};
+  for(const w of DATA)if(w.date>cut)for(const e of w.exercises){const g=muscleOf(e.title);m[g]=(m[g]||0)+e.sets.filter(s=>s.type!=='warmup').length}
+  return m;
+}
+function prs(){
+  const m=new Map();
+  for(const w of DATA)for(const e of w.exercises){
+    if(!m.has(e.title))m.set(e.title,{best:0,heavy:0,sessions:0,last:w.date});
+    const p=m.get(e.title);p.sessions++;if(w.date>p.last)p.last=w.date;
+    for(const s of e.sets){p.best=Math.max(p.best,epley(s.weight,s.reps));p.heavy=Math.max(p.heavy,s.weight)}
+  }
+  return [...m.entries()].sort((a,b)=>b[1].best-a[1].best);
+}
+
+// ---------- charts (canvas, no deps)
+function lineChart(id,pts,color){
+  const c=document.getElementById(id),ctx=c.getContext('2d');const W=c.width=c.offsetWidth*2,H=c.height=520;
+  ctx.clearRect(0,0,W,H);if(pts.length<2)return;
+  const vs=pts.map(p=>p.v),min=Math.min(...vs)*0.95,max=Math.max(...vs)*1.03;
+  const X=i=>40+i*(W-70)/(pts.length-1),Y=v=>H-50-(v-min)/(max-min)*(H-100);
+  ctx.strokeStyle='#243040';ctx.lineWidth=1;for(let g=0;g<4;g++){const y=50+g*(H-100)/3;ctx.beginPath();ctx.moveTo(40,y);ctx.lineTo(W-30,y);ctx.stroke()}
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(X(i),Y(p.v)):ctx.moveTo(X(i),Y(p.v)));
+  ctx.strokeStyle=color;ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke();
+  ctx.lineTo(X(pts.length-1),H-50);ctx.lineTo(X(0),H-50);ctx.closePath();ctx.fillStyle=color+'33';ctx.fill();
+  ctx.fillStyle='#93a4b5';ctx.font='24px system-ui';
+  ctx.fillText(max.toFixed(0),4,58);ctx.fillText(min.toFixed(0),4,H-44);
+  ctx.fillText(pts[0].date.toISOString().slice(0,10),40,H-12);
+  const last=pts[pts.length-1];ctx.fillText(last.date.toISOString().slice(0,10),W-190,H-12);
+}
+function barChart(id,obj){
+  const c=document.getElementById(id),ctx=c.getContext('2d');const W=c.width=c.offsetWidth*2,H=c.height=520;
+  ctx.clearRect(0,0,W,H);const entries=Object.entries(obj).sort((a,b)=>b[1]-a[1]);if(!entries.length)return;
+  const max=Math.max(...entries.map(e=>e[1]));const bw=(W-80)/entries.length;
+  entries.forEach(([k,v],i)=>{const h=(H-110)*v/max;ctx.fillStyle='#4cc38a';
+    ctx.fillRect(50+i*bw,H-60-h,bw*0.62,h);ctx.fillStyle='#e8eef5';ctx.font='26px system-ui';
+    ctx.fillText(v,50+i*bw,H-72-h);ctx.fillStyle='#93a4b5';ctx.font='22px system-ui';ctx.fillText(k,50+i*bw,H-24);});
+}
+
+// ---------- render
+function render(){
+  const exs=[...new Set(DATA.flatMap(w=>w.exercises.map(e=>e.title)))];
+  const sel=document.getElementById('exercise');
+  if(!exs.includes(sel.value))sel.innerHTML=exs.map(e=>`<option>${e}</option>`).join('');
+  const totalSets=DATA.reduce((a,w)=>a+w.exercises.reduce((b,e)=>b+e.sets.length,0),0);
+  const weeks=DATA.length?Math.max(1,Math.round((Math.max(...DATA.map(w=>w.date))-Math.min(...DATA.map(w=>w.date)))/(7*864e5))):0;
+  document.getElementById('kpis').innerHTML=[
+    ['Workouts',DATA.length],['Training weeks',weeks],['Total sets',totalSets],
+    ['Exercises tracked',exs.length]].map(([l,v])=>`<div class="card"><div class="lbl">${l}</div><div class="kpi">${v}</div></div>`).join('');
+  const pts=series(sel.value);lineChart('c1',pts,'#4cc38a');
+  if(pts.length>4){
+    const first=pts.slice(0,4).reduce((a,p)=>a+p.v,0)/4,last=pts.slice(-4).reduce((a,p)=>a+p.v,0)/4;
+    const pct=((last-first)/first*100).toFixed(1);
+    document.getElementById('trendNote').textContent=`${sel.value}: estimated 1RM ${first.toFixed(1)} → ${last.toFixed(1)} kg (${pct>=0?'+':''}${pct}%).`;
+  }
+  lineChart('c2',weeklyVolume(),'#f5a524');barChart('c3',balance());
+  // insights
+  const ins=[];const bal=balance();const vals=Object.entries(bal).sort((a,b)=>b[1]-a[1]);
+  if(vals.length>2&&vals[0][1]>vals[vals.length-1][1]*2.2)
+    ins.push(`<b>Balance check:</b> ${vals[0][0]} gets ${vals[0][1]} sets vs ${vals[vals.length-1][1]} for ${vals[vals.length-1][0]} in the last 4 weeks. Consider adding 2–4 weekly sets for ${vals[vals.length-1][0]}.`);
+  for(const [t,p] of prs().slice(0,6)){
+    const s=series(t);if(s.length<8)continue;
+    const recent=Math.max(...s.slice(-4).map(x=>x.v)),before=Math.max(...s.slice(-10,-4).map(x=>x.v));
+    if(recent<=before*1.005)ins.push(`<b>Plateau watch — ${t}:</b> best est. 1RM has not improved in the last 4 sessions. Try a deload, a rep-range change, or +1 set/week.`);
+    else ins.push(`<b>Progressing — ${t}:</b> est. 1RM up ${((recent/before-1)*100).toFixed(1)}% vs the previous block. Keep the current progression.`);
+    if(ins.length>=4)break;
+  }
+  document.getElementById('insights').innerHTML=ins.map(i=>`<div class="insight">${i}</div>`).join('')||'<div class="note">Train a few more weeks to unlock insights.</div>';
+  document.querySelector('#prs tbody').innerHTML=prs().slice(0,10).map(([t,p])=>
+    `<tr><td>${t}</td><td>${p.best.toFixed(1)} kg</td><td>${p.heavy} kg</td><td>${p.sessions}</td><td>${p.last.toISOString().slice(0,10)}</td></tr>`).join('');
+}
+const status=m=>document.getElementById('status').textContent=m;
+document.getElementById('demoBtn').onclick=()=>{DATA=demoData();status('Demo dataset: 24 weeks Push/Pull/Legs with progression and deloads.');render()};
+document.getElementById('exercise').onchange=render;
+async function loadCSV(file){DATA=parseCSV(await file.text());status(`Loaded ${DATA.length} workouts from CSV — processed locally, nothing uploaded.`);render()}
+document.getElementById('csv').onchange=e=>e.target.files[0]&&loadCSV(e.target.files[0]);
+const drop=document.getElementById('drop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f)loadCSV(f)};
+document.getElementById('apiBtn').onclick=async()=>{
+  const key=document.getElementById('apiKey').value.trim()||localStorage.getItem('hevyKey')||'';
+  if(!key){status('Paste your Hevy API key first (Hevy Pro → developers.hevy.com/api-key).');return}
+  localStorage.setItem('hevyKey',key);status('Fetching workouts from Hevy API…');
+  try{DATA=await fetchAPI(key);status(`Loaded ${DATA.length} workouts via Hevy API.`);render()}
+  catch(err){status('⚠ '+err.message+' If this is a CORS block, use the CSV export instead — same dashboard.')}
+};
+if(localStorage.getItem('hevyKey'))document.getElementById('apiKey').placeholder='API key saved in this browser';
+
+// ---------- v0.2 hidden insights
+function dailyLoad(){
+  const m=new Map();
+  for(const w of DATA){const k=w.date.toISOString().slice(0,10);let v=0;
+    for(const e of w.exercises)for(const s of e.sets)if(s.type!=='warmup')v+=s.weight*s.reps;
+    m.set(k,(m.get(k)||0)+v);}
+  return m;
+}
+function acwrSeries(){
+  const load=dailyLoad();if(!load.size)return[];
+  const days=[...load.keys()].sort();const start=new Date(days[0]),end=new Date(days[days.length-1]);
+  const arr=[];for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1))
+    arr.push({date:new Date(d),v:load.get(d.toISOString().slice(0,10))||0});
+  const out=[];
+  for(let i=27;i<arr.length;i++){
+    const acute=arr.slice(i-6,i+1).reduce((a,x)=>a+x.v,0)/7;
+    const chronic=arr.slice(i-27,i+1).reduce((a,x)=>a+x.v,0)/28;
+    if(chronic>0)out.push({date:arr[i].date,v:acute/chronic});
+  }
+  return out;
+}
+function acwrChart(){
+  const pts=acwrSeries();const c=document.getElementById('c4'),ctx=c.getContext('2d');
+  const W=c.width=c.offsetWidth*2,H=c.height=520;ctx.clearRect(0,0,W,H);if(pts.length<2)return;
+  const max=1.8,Y=v=>H-50-v/max*(H-100),X=i=>40+i*(W-70)/(pts.length-1);
+  const zone=(a,b,col)=>{ctx.fillStyle=col;ctx.fillRect(40,Y(b),W-70,Y(a)-Y(b))};
+  zone(0.8,1.3,'#4cc38a2e');zone(1.3,1.5,'#f5a5242e');zone(1.5,1.8,'#f312602e');
+  ctx.fillStyle='#93a4b5';ctx.font='22px system-ui';
+  ctx.fillText('1.5 overreaching',46,Y(1.5)-8);ctx.fillText('1.3 high fatigue',46,Y(1.3)-8);ctx.fillText('0.8 optimal',46,Y(0.8)-8);
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(X(i),Y(Math.min(p.v,max))):ctx.moveTo(X(i),Y(Math.min(p.v,max))));
+  ctx.strokeStyle='#e8eef5';ctx.lineWidth=4;ctx.stroke();
+  const last=pts[pts.length-1].v;
+  document.getElementById('acwrNote').textContent=
+    `Current ACWR ${last.toFixed(2)} — ${last>1.5?'overreaching risk: consider a deload before chasing PRs.':last>1.3?'high fatigue: progress carefully this week.':last>=0.8?'optimal growth zone: good time to push.':'under-training zone: room to add load.'}`;
+}
+function structuralBalance(){
+  const cut=Date.now()-56*864e5;let push=0,pull=0,quad=0,post=0;
+  const isPush=t=>/Bench|Incline|Overhead|Fly|Pushdown|Lateral/.test(t);
+  const isPull=t=>/Row|Pull|Lat|Curl|Deadlift/.test(t);
+  const isQuad=t=>/Squat|Leg Press|Lunge|Extension/.test(t);
+  const isPost=t=>/Deadlift|Romanian|Hip|Glute|Hamstring|Row/.test(t);
+  for(const w of DATA)if(w.date>cut)for(const e of w.exercises){
+    const n=e.sets.filter(s=>s.type!=='warmup').length;
+    if(isPush(e.title))push+=n;if(isPull(e.title))pull+=n;
+    if(isQuad(e.title))quad+=n;if(isPost(e.title))post+=n;}
+  const bar=(label,a,b,la,lb)=>{
+    const t=a+b||1,pa=Math.round(a/t*100);
+    return `<div class="note" style="margin-top:10px">${label}: <b>${la} ${pa}%</b> vs <b>${lb} ${100-pa}%</b> (${a} vs ${b} sets)</div>
+    <div style="display:flex;height:18px;border-radius:9px;overflow:hidden;margin-top:6px">
+    <div style="width:${pa}%;background:#4cc38a"></div><div style="width:${100-pa}%;background:#f5a524"></div></div>`;};
+  document.getElementById('balance').innerHTML=
+    bar('Push / Pull',push,pull,'Push','Pull')+bar('Quad / Posterior chain',quad,post,'Quad','Posterior')+
+    `<div class="note" style="margin-top:10px">Hidden imbalance shows up here long before it shows up as pain or a stalled lift. Aim near 50/50 over a block.</div>`;
+}
+function heatmap(){
+  const load=dailyLoad();const byDay=new Map();
+  for(const w of DATA){const k=w.date.toISOString().slice(0,10);
+    if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(w);}
+  const max=Math.max(...load.values(),1);const today=new Date();today.setHours(0,0,0,0);
+  const start=new Date(today);start.setDate(start.getDate()-24*7+1);
+  let html='<div style="display:grid;grid-template-rows:repeat(7,14px);grid-auto-flow:column;gap:3px;width:max-content">';
+  for(let i=0;i<24*7;i++){const d=new Date(start);d.setDate(d.getDate()+i);
+    const k=d.toISOString().slice(0,10),v=load.get(k)||0;
+    const col=v===0?'#1a222d':`rgba(76,195,138,${0.25+0.75*v/max})`;
+    html+=`<div title="${k}${v?` — ${Math.round(v).toLocaleString()} kg`:' — rest'}" data-day="${k}" style="width:14px;height:14px;border-radius:3px;background:${col};cursor:pointer"></div>`;}
+  html+='</div>';const el=document.getElementById('heatmap');el.innerHTML=html;
+  el.querySelectorAll('[data-day]').forEach(cell=>{
+    const show=()=>{const ws=byDay.get(cell.dataset.day)||[];
+      document.getElementById('heatNote').textContent=ws.length?
+        `${cell.dataset.day}: ${ws.map(w=>w.title+' ('+w.exercises.map(e=>e.title).join(', ')+')').join(' · ')}`:
+        `${cell.dataset.day}: rest day.`;};
+    cell.onmouseenter=show;cell.onclick=show;});
+}
+const _render=render;render=function(){_render();acwrChart();structuralBalance();heatmap()};
+// OAuth wiring
+document.getElementById('oauthBtn').onclick=()=>HevyAuth.connect();
+document.getElementById('disconnectBtn').onclick=()=>{HevyAuth.disconnect();location.reload()};
+(async()=>{try{
+  if(await HevyAuth.handleCallback())status('Connected with Hevy — fetching your workouts…');
+  const tok=await HevyAuth.accessToken();
+  if(tok){document.getElementById('disconnectBtn').hidden=false;
+    const all=[];let page=1,pages=1;
+    while(page<=pages){const r=await fetch(`https://api.hevyapp.com/v1/workouts?page=${page}&pageSize=10`,
+      {headers:{Authorization:'Bearer '+tok}});if(!r.ok)throw new Error('Hevy API '+r.status);
+      const j=await r.json();pages=j.page_count||1;
+      for(const w of j.workouts||[])all.push({date:new Date(w.start_time),title:w.title,
+        exercises:(w.exercises||[]).map(e=>({title:e.title,sets:(e.sets||[]).map(s=>({weight:s.weight_kg||0,reps:s.reps||0,rpe:s.rpe,type:s.type}))}))});
+      page++;}
+    if(all.length){DATA=all;status(`Loaded ${all.length} workouts via Hevy OAuth.`);render();}}
+}catch(e){status('⚠ '+e.message)}})();
+
+
+// ---------- Export Insight Card (1080x1350 PNG, native canvas)
+function shareCard(){
+  const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+  x.fillStyle='#0b0f14';x.fillRect(0,0,1080,1350);
+  const grad=x.createLinearGradient(0,0,1080,420);grad.addColorStop(0,'#123524');grad.addColorStop(1,'#0b0f14');
+  x.fillStyle=grad;x.fillRect(0,0,1080,420);
+  x.fillStyle='#e8eef5';x.font='800 72px system-ui';x.fillText('Hevy Lens',70,130);
+  x.fillStyle='#93a4b5';x.font='34px system-ui';x.fillText('My training, clearly seen.',70,190);
+  const pts=acwrSeries();const acwr=pts.length?pts[pts.length-1].v:0;
+  const statusTxt=acwr>1.5?'Overreaching risk':acwr>1.3?'High fatigue':acwr>=0.8?'Optimal growth zone':'Under-training zone';
+  const cut=Date.now()-28*864e5;let sessions=0,vol=0,push=0,pull=0,quad=0,post=0;
+  const isPush=t=>/Bench|Incline|Overhead|Fly|Pushdown|Lateral/.test(t);
+  const isPull=t=>/Row|Pull|Lat|Curl|Deadlift/.test(t);
+  const isQuad=t=>/Squat|Leg Press|Lunge|Extension/.test(t);
+  const isPost=t=>/Deadlift|Romanian|Hip|Glute|Hamstring|Row/.test(t);
+  const cut8=Date.now()-56*864e5;
+  for(const w of DATA){
+    if(w.date>cut){sessions++;for(const e of w.exercises)for(const st of e.sets)if(st.type!=='warmup')vol+=st.weight*st.reps;}
+    if(w.date>cut8)for(const e of w.exercises){const n=e.sets.filter(st=>st.type!=='warmup').length;
+      if(isPush(e.title))push+=n;if(isPull(e.title))pull+=n;if(isQuad(e.title))quad+=n;if(isPost(e.title))post+=n;}
+  }
+  const pct=(a,b)=>a+b?Math.round(a/(a+b)*100):50;
+  const rows=[
+    ['ACWR readiness',acwr.toFixed(2)+' — '+statusTxt],
+    ['Push / Pull balance',pct(push,pull)+'% / '+(100-pct(push,pull))+'%'],
+    ['Quad / Posterior',pct(quad,post)+'% / '+(100-pct(quad,post))+'%'],
+    ['Sessions (4 weeks)',String(sessions)],
+    ['Volume load (4 weeks)',Math.round(vol).toLocaleString()+' kg']];
+  let y=330;
+  for(const [label,value] of rows){
+    x.fillStyle='#141b24';x.beginPath();x.roundRect(70,y,940,150,24);x.fill();
+    x.fillStyle='#93a4b5';x.font='30px system-ui';x.fillText(label.toUpperCase(),110,y+55);
+    x.fillStyle='#e8eef5';x.font='700 52px system-ui';x.fillText(value,110,y+122);
+    y+=180;
+  }
+  x.fillStyle='#4cc38a';x.font='700 36px system-ui';x.fillText('hevy-lens',70,1290);
+  x.fillStyle='#93a4b5';x.font='28px system-ui';x.fillText('Built for Hevy Labs · data stays in your browser',300,1290);
+  const a=document.createElement('a');a.download='hevy-lens-insight-card.png';
+  a.href=c.toDataURL('image/png');a.click();
+}
+document.getElementById('shareBtn').onclick=shareCard;
+
+DATA=demoData();render();addEventListener('resize',render);
+</script></body></html>

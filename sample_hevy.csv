@@ -1,0 +1,11 @@
+title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps,rpe
+Push Day,2026-12-07T17:00:00,2026-12-07T18:10:00,Bench Press (Barbell),0,warmup,40,10,
+Push Day,2026-12-07T17:00:00,2026-12-07T18:10:00,Bench Press (Barbell),1,normal,80,8,8.5
+Push Day,2026-12-07T17:00:00,2026-12-07T18:10:00,Bench Press (Barbell),2,normal,80,7,9
+Push Day,2026-12-07T17:00:00,2026-12-07T18:10:00,Overhead Press (Barbell),0,normal,40,8,8
+Pull Day,2026-12-09T17:00:00,2026-12-09T18:05:00,Deadlift (Barbell),0,normal,140,5,9
+Pull Day,2026-12-09T17:00:00,2026-12-09T18:05:00,Barbell Row,0,normal,70,10,8
+Pull Day,2026-12-09T17:00:00,2026-12-09T18:05:00,Pull Up,0,normal,,10,9
+Leg Day,2026-12-11T17:00:00,2026-12-11T18:15:00,Squat (Barbell),0,normal,100,6,8.5
+Leg Day,2026-12-11T17:00:00,2026-12-11T18:15:00,Leg Press,0,normal,180,10,8
+Leg Day,2026-12-11T17:00:00,2026-12-11T18:15:00,Romanian Deadlift,0,normal,90,10,8
