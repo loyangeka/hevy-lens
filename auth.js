@@ -2,7 +2,7 @@
 // Cloudflare Worker (worker.js) so client_secret never reaches the browser.
 // Spec: https://developers.hevy.com/authentication
 const HEVY_OAUTH_CONFIG = {
-  clientId: 'REPLACE_WITH_CLIENT_ID',           // from Hevy Developer Portal (16 Dec 2026)
+  clientId: '4bd4d9b9472baad8b83930aa17815d0b',           // from Hevy Developer Portal (16 Dec 2026)
   redirectUri: location.origin + location.pathname,
   authUrl: 'https://hevy.com/oauth/authorize',
   tokenProxyUrl: 'https://hevy-lens-auth.loyangeka.workers.dev/token',
