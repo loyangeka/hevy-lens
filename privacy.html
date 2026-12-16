@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hevy Lens — Privacy Policy</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1a1a1a}
+h1{font-size:1.6rem} h2{font-size:1.15rem;margin-top:1.8em}
+</style>
+</head>
+<body>
+<h1>Hevy Lens — Privacy Policy</h1>
+<p>Last updated: December 16, 2026</p>
+
+<p>Hevy Lens is a data visualization tool for Hevy users. It shows training insights such as ACWR readiness, structural balance, and a 24-week consistency heatmap from your Hevy workout data.</p>
+
+<h2>What data we access</h2>
+<p>When you connect your Hevy account, Hevy Lens requests read-only access to your workouts and profile through Hevy OAuth (scopes: <code>read-workout</code> and <code>read-profile</code>). Hevy Lens never writes, edits, or deletes anything in your Hevy account.</p>
+
+<h2>How your data is processed</h2>
+<p>Your workout data is processed entirely in your own web browser to draw the charts. It is not uploaded to, stored on, or logged by any Hevy Lens server. A small Cloudflare Worker is used only to forward the OAuth token exchange with Hevy so the app secret never reaches your browser; it does not store your workout data.</p>
+
+<h2>What we store</h2>
+<p>Your Hevy access and refresh tokens are stored only in your browser's local storage on your own device, so you stay connected between visits. Clicking "Disconnect" in Hevy Lens removes them. CSV files you upload and demo data are processed locally in your browser and never leave your device.</p>
+
+<h2>What we never do</h2>
+<ul>
+<li>We do not sell your data.</li>
+<li>We do not use your data to train AI models.</li>
+<li>We do not run analytics or advertising trackers.</li>
+<li>We do not share your data with third parties, other than the token exchange with Hevy itself described above.</li>
+</ul>
+
+<h2>Your control</h2>
+<p>You can disconnect Hevy Lens at any time from the app, and you can revoke its access from your Hevy account settings. Because no workout data is stored on our side, there is nothing further to delete.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy: open an issue at <a href="https://github.com/loyangeka/hevy-lens">github.com/loyangeka/hevy-lens</a>.</p>
+</body>
+</html>
